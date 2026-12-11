@@ -92,6 +92,7 @@
 	<div class="screen hidden" id="s-menu">
 		<h1 class="title">JBATTLE</h1>
 		<div class="sub">JOJO'S BIZARRE ADVENTURE M.U.G.E.N &middot; ONLINE</div>
+		<div class="hint" id="prep">PREPARING THE GAME<span class="dots"></span></div>
 		<div class="menu" id="menu">
 			<div class="group">PRIVATE ROOMS</div>
 			<button class="item" data-act="create"><span class="arrow">&raquo;</span>CREATE AN ONLINE ROOM</button>
@@ -250,6 +251,22 @@ function newCode() { const a = new Uint32Array(6); crypto.getRandomValues(a); re
 function fmtCode(c) { return c.slice(0, 3) + " <b>" + c.slice(3) + "</b>"; }
 function inviteLink(c) { return location.origin + location.pathname + "?room=" + c; }
 
+// The engine downloads and compiles while the player is still on the menu;
+// it only starts once a mode is chosen (main.js waits on __jbModeChosen).
+let chooseMode;
+window.__jbModeChosen = new Promise((r) => (chooseMode = r));
+window.__jbOnReady = () => { $("prep").textContent = "GAME READY"; };
+function mirrorStatus() {
+	const st = $("status");
+	const upd = () => {
+		const t = st.textContent;
+		$("room-load").textContent = t; $("conn-load").textContent = t;
+		if (!window.__jbReady && t) $("prep").textContent = t.toUpperCase();
+	};
+	new MutationObserver(upd).observe(st, { childList: true, characterData: true, subtree: true });
+}
+window.addEventListener("load", () => { mirrorStatus(); window.ikemenBoot(); });
+
 function bootEngine(args, extra) {
 	window.IKEMEN_ARGS = args;
 	window.JBATTLE = Object.assign({ relay: (LOCAL ? "ws://" : "wss://") + RELAY_HOST + "/relay" }, extra || {});
@@ -257,14 +274,12 @@ function bootEngine(args, extra) {
 	window.JBATTLE.onExit = () => { location.href = location.pathname; };
 	window.JBATTLE.onLeft = () => { toast("YOUR OPPONENT LEFT"); setTimeout(() => location.href = location.pathname, 2500); };
 	window.JBATTLE.onError = (e) => { if (mode === "host" || mode === "guest") { $(mode === "host" ? "room-load" : "conn-msg").textContent = "CONNECTION PROBLEM: " + e; } };
-	// mirror engine download progress into the room screens
-	const st = $("status");
-	new MutationObserver(() => { const t = st.textContent; $("room-load").textContent = t; $("conn-load").textContent = t; }).observe(st, { childList: true, characterData: true, subtree: true });
 	$("ingame").classList.remove("hidden");
 	if (extra && extra.role) setInterval(() => fetch(relayHttp + "/healthz?k=" + Date.now(), { mode: "no-cors", cache: "no-store" }).catch(() => {}), 4 * 60 * 1000);
 	// hide the credit line once the game is showing
 	const cr = $("credit"); if (cr) cr.style.display = "none";
-	window.ikemenBoot();
+	$("room-load").textContent = $("conn-load").textContent = window.__jbReady ? "STARTING THE GAME…" : $("status").textContent;
+	chooseMode();
 }
 
 function createRoom() {
@@ -289,10 +304,12 @@ function renderBoxes() {
 }
 function openJoin() { joinBuf = ""; renderBoxes(); $("join-msg").textContent = "ENTER THE 6 CHARACTERS YOUR FRIEND SENT YOU."; show("s-join"); }
 function takeText(t) {
-	const m = /[?&](?:room|salon)=([A-Za-z0-9]{6})/.exec(t);
-	const s = (m ? m[1] : t).toUpperCase().replace(/[^A-Z0-9]/g, "");
+	t = String(t || "").trim();
+	const m = /[?&](?:room|salon)=([A-Za-z0-9]{6})/i.exec(t);
+	if (m) { joinBuf = m[1].toUpperCase(); renderBoxes(); joinRoom(joinBuf); return; }
+	if (/[:/.]/.test(t) && t.length > 6) { $("join-msg").textContent = "THAT LINK HAS NO ROOM CODE. ASK FOR THE INVITE LINK OR THE 6-LETTER CODE."; return; }
+	const s = t.toUpperCase().replace(/[^A-Z0-9]/g, "");
 	joinBuf = (joinBuf + s).slice(0, 6); renderBoxes();
-	if (m && joinBuf.length === 6) joinRoom(joinBuf);
 }
 function joinRoom(c) {
 	if (!relayUp) { toast("SERVER IS OFFLINE"); show("s-menu"); return; }
@@ -307,7 +324,7 @@ function joinRoom(c) {
 function startTraining() {
 	mode = "training";
 	$("jb").classList.add("hidden"); $("footer").classList.add("hidden");
-	$("overlay").classList.remove("hidden");
+	if (!window.__jbReady) $("overlay").classList.remove("hidden");
 	bootEngine(["-jbmode", "training"]);
 }
 

@@ -26,6 +26,12 @@ window.__ikemenBootLog = [];
 	function fmtMB(n) { return (n / (1024 * 1024)).toFixed(1) + " MB"; }
 
 	async function boot() {
+		// JBattle: download + compile the engine in parallel with content prep.
+		const modP = (async () => {
+			try { return await WebAssembly.compileStreaming(fetch("ikemen.wasm")); }
+			catch (e) { const r = await fetch("ikemen.wasm"); return await WebAssembly.compile(await r.arrayBuffer()); }
+		})();
+		modP.catch(() => {});
 		const dlProgress = (loaded, total) => {
 			if (total > 0) {
 				setProgress(loaded / total);
@@ -79,6 +85,12 @@ window.__ikemenBootLog = [];
 		globalThis.process.chdir("/ikemen");
 
 		setStatus("Loading engine… (" + (mode === "lazy" ? "streaming content on demand" : "full bundle downloaded") + ")");
+		if (window.JB_DEFER && window.__jbModeChosen) {
+			setStatus("Ready");
+			window.__jbReady = true;
+			if (window.__jbOnReady) window.__jbOnReady();
+			await window.__jbModeChosen;
+		}
 		// JBattle test hook: ?jb=host|guest|training|versus&room=CODE
 		{
 			const q = new URLSearchParams(location.search);
@@ -95,15 +107,8 @@ window.__ikemenBootLog = [];
 		}
 		const go = new Go();
 		go.argv = ["ikemen"].concat(window.IKEMEN_ARGS || (new URLSearchParams(location.search).get("args") ? JSON.parse(new URLSearchParams(location.search).get("args")) : []));
-		let result;
-		try {
-			result = await WebAssembly.instantiateStreaming(fetch("ikemen.wasm"), go.importObject);
-		} catch (e) {
-			// Fallback for servers without application/wasm MIME.
-			const resp = await fetch("ikemen.wasm");
-			if (!resp.ok) throw new Error("ikemen.wasm: HTTP " + resp.status);
-			result = await WebAssembly.instantiate(await resp.arrayBuffer(), go.importObject);
-		}
+		setStatus("Starting engine…");
+		const result = { instance: await WebAssembly.instantiate(await modP, go.importObject) };
 
 		overlay.classList.add("hidden");
 		if (!window.JB_DEFER) showControlsHint();
