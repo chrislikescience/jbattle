@@ -6,7 +6,7 @@ const http = require("http");
 const { attachRelay } = require("./relay");
 
 const PORT = process.env.PORT || 10000;
-const GAME_URL = process.env.GAME_URL || "https://jbattle.onrender.com";
+const GAME_URL = process.env.GAME_URL || "https://jbattle-game.onrender.com";
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
