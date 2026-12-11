@@ -35,6 +35,27 @@
 	.item.sel { background: rgba(255,210,63,.14); color: var(--gold); }
 	.item.sel .arrow { visibility: visible; }
 	.panel { width: 100%; background: var(--panel); border: 3px solid var(--gold); box-shadow: 6px 6px 0 #000; padding: 22px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px; position: relative; }
+	.tabs { display: flex; gap: 8px; justify-content: center; }
+	.tab { font: 15px "Press Start 2P", monospace; color: var(--muted); background: rgba(18,11,34,.9); border: 2px solid #4b3a72; padding: 7px 12px; cursor: pointer; }
+	.tab.on { color: #fff; border-color: var(--gold); background: rgba(255,210,63,.18); }
+	.tabpage { width: 100%; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+	.ctl-note { color: #fff; font-size: 14px; text-align: center; letter-spacing: 1px; }
+	.ctl-note.left { text-align: left; margin-top: 10px; }
+	.y { color: var(--gold); }
+	.kbgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; width: 100%; }
+	.kpanel { background: var(--panel); border: 3px solid #4b3a72; padding: 14px 20px; box-sizing: border-box; box-shadow: 6px 6px 0 #000; width: 100%; }
+	.kpanel.p1 { border-color: #ff5a36; } .kpanel.p2 { border-color: var(--blue); }
+	.kpanel h3 { margin: 0 0 8px; font-size: 15px; color: #fff; font-weight: normal; letter-spacing: 1px; }
+	.kpanel h3.y { color: var(--gold); }
+	.kt { width: 100%; border-collapse: collapse; font-size: 15px; letter-spacing: 1px; }
+	.kt td { padding: 6px 0; } .kt td:nth-child(even) { text-align: right; padding-right: 4px; }
+	.kt.two td:nth-child(3) { padding-left: 34px; }
+	.kt i { color: #6b5d8a; font-style: normal; padding: 0 4px; }
+	.bd { display: inline-block; width: 1.5em; text-align: center; margin-right: .7em; color: #fff; font-weight: normal; }
+	.ba { background: #3d7bf0; } .bb { background: #e8462e; } .bc { background: #e8b21f; color: #222; } .bx { background: #3fbf6f; } .by { background: #a05df0; } .bz { background: #e85ccf; }
+	.mech h4 { color: var(--gold); margin: 10px 0 2px; font-size: 15px; font-weight: normal; letter-spacing: 1px; }
+	.mech p { margin: 0; color: #fff; font-size: 14px; letter-spacing: 1px; }
+	@media (max-width: 760px) { .kbgrid { grid-template-columns: 1fr; } }
 	.panel.dim { border-color: #4b3a72; }
 	.label { color: var(--muted); font-size: 15px; letter-spacing: 2px; }
 	.code { font: clamp(40px, 9vw, 84px) "Press Start 2P", monospace; color: #fff; text-shadow: 5px 5px 0 #000; letter-spacing: 8px; }
@@ -97,7 +118,8 @@
 			<div class="group">PRIVATE ROOMS</div>
 			<button class="item" data-act="create"><span class="arrow">&raquo;</span>CREATE AN ONLINE ROOM</button>
 			<button class="item" data-act="join"><span class="arrow">&raquo;</span>JOIN A ROOM</button>
-			<div class="group">SOLO</div>
+			<div class="group">ON THIS COMPUTER</div>
+			<button class="item" data-act="versus"><span class="arrow">&raquo;</span>VERSUS &middot; SAME KEYBOARD</button>
 			<button class="item" data-act="training"><span class="arrow">&raquo;</span>TRAINING</button>
 			<button class="item" data-act="controls"><span class="arrow">&raquo;</span>CONTROLS</button>
 		</div>
@@ -142,42 +164,61 @@
 	<!-- controls -->
 	<div class="screen hidden" id="s-controls">
 		<h1 class="title" style="font-size:clamp(20px,4.5vw,40px)">CONTROLS</h1>
-		<div class="panel" style="align-items:stretch">
-			<div class="cols">
-				<div>
-					<h3>MOVE</h3>
-					<table class="ctl">
-						<tr><td>WALK / BLOCK</td><td><kbd>&larr;</kbd><kbd>&rarr;</kbd></td></tr>
-						<tr><td>JUMP</td><td><kbd>&uarr;</kbd></td></tr>
-						<tr><td>CROUCH</td><td><kbd>&darr;</kbd></td></tr>
-						<tr><td>BLOCK</td><td>HOLD AWAY</td></tr>
+		<div class="tabs" id="ctl-tabs">
+			<button class="tab on" data-tab="kb">KEYBOARD</button><button class="tab" data-tab="pad">GAMEPAD</button><button class="tab" data-tab="mech">MECHANICS</button>
+		</div>
+		<div class="tabpage" id="tab-kb">
+			<div class="ctl-note">P1 ALONE: ALL THESE KEYS. &nbsp; <span class="y">IN YELLOW: P1 VS P2 ON ONE KEYBOARD.</span></div>
+			<div class="kbgrid">
+				<div class="kpanel p1">
+					<h3>P1 &middot; KEYBOARD</h3>
+					<table class="kt">
+						<tr><td>MOVEMENT</td><td>&uarr; &larr; &darr; &rarr; <i>/</i> <span class="y">W A S D</span></td></tr>
+						<tr><td><b class="bd ba">A</b>A BUTTON</td><td>J <i>/</i> <span class="y">C</span></td></tr>
+						<tr><td><b class="bd bb">B</b>B BUTTON</td><td>K <i>/</i> <span class="y">V</span></td></tr>
+						<tr><td><b class="bd bc">C</b>C BUTTON</td><td>L <i>/</i> <span class="y">B</span></td></tr>
+						<tr><td><b class="bd bx">X</b>X BUTTON</td><td>U <i>/</i> <span class="y">F</span></td></tr>
+						<tr><td><b class="bd by">Y</b>Y BUTTON</td><td>I <i>/</i> <span class="y">G</span></td></tr>
+						<tr><td><b class="bd bz">Z</b>Z BUTTON</td><td>O <i>/</i> <span class="y">H</span></td></tr>
+						<tr><td>CONFIRM / START</td><td><span class="y">ENTER</span></td></tr>
+						<tr><td>PAUSE</td><td>BKSP <i>/</i> <span class="y">ESC</span></td></tr>
 					</table>
 				</div>
-				<div>
-					<h3>ATTACK</h3>
-					<table class="ctl">
-						<tr><td>BUTTON A</td><td><kbd>Z</kbd></td></tr>
-						<tr><td>BUTTON B</td><td><kbd>X</kbd></td></tr>
-						<tr><td>BUTTON C</td><td><kbd>C</kbd></td></tr>
-						<tr><td>BUTTON X</td><td><kbd>A</kbd></td></tr>
-						<tr><td>BUTTON Y</td><td><kbd>S</kbd></td></tr>
-						<tr><td>BUTTON Z</td><td><kbd>D</kbd></td></tr>
+				<div class="kpanel p2">
+					<h3>P2 &middot; KEYBOARD</h3>
+					<table class="kt">
+						<tr><td>MOVEMENT</td><td><span class="y">&uarr; &larr; &darr; &rarr;</span></td></tr>
+						<tr><td><b class="bd ba">A</b>A BUTTON</td><td><span class="y">J</span></td></tr>
+						<tr><td><b class="bd bb">B</b>B BUTTON</td><td><span class="y">K</span></td></tr>
+						<tr><td><b class="bd bc">C</b>C BUTTON</td><td><span class="y">L</span></td></tr>
+						<tr><td><b class="bd bx">X</b>X BUTTON</td><td><span class="y">U</span></td></tr>
+						<tr><td><b class="bd by">Y</b>Y BUTTON</td><td><span class="y">I</span></td></tr>
+						<tr><td><b class="bd bz">Z</b>Z BUTTON</td><td><span class="y">O</span></td></tr>
+						<tr><td>CONFIRM / START</td><td><span class="y">BKSP</span></td></tr>
+						<tr><td>PAUSE</td><td><span class="y">ESC</span></td></tr>
 					</table>
 				</div>
 			</div>
-			<div class="cols">
-				<div>
-					<h3>MENUS</h3>
-					<table class="ctl">
-						<tr><td>CONFIRM / PICK</td><td><kbd>Z</kbd> OR <kbd>ENTER</kbd></td></tr>
-						<tr><td>BACK</td><td><kbd>ESC</kbd></td></tr>
-						<tr><td>PAUSE / TRAINING MENU</td><td><kbd>ENTER</kbd></td></tr>
-					</table>
-				</div>
-				<div>
-					<h3>TIPS</h3>
-					<div class="hint" style="text-align:left">In JoJo characters, the Stand button and special moves differ per character: try the X, Y and Z buttons. A USB or Bluetooth controller also works.</div>
-				</div>
+		</div>
+		<div class="tabpage hidden" id="tab-pad">
+			<div class="kpanel p1 wide">
+				<h3 class="y">GAMEPAD &middot; XBOX, PLAYSTATION, SWITCH PRO</h3>
+				<table class="kt two">
+					<tr><td>MOVEMENT</td><td>D-PAD</td><td><b class="bd bx">X</b>X BUTTON</td><td>X (SQUARE)</td></tr>
+					<tr><td><b class="bd ba">A</b>A BUTTON</td><td>A (CROSS)</td><td><b class="bd by">Y</b>Y BUTTON</td><td>Y (TRIANGLE)</td></tr>
+					<tr><td><b class="bd bb">B</b>B BUTTON</td><td>B (CIRCLE)</td><td><b class="bd bz">Z</b>Z BUTTON</td><td>RB (R1)</td></tr>
+					<tr><td><b class="bd bc">C</b>C BUTTON</td><td>RT (R2)</td><td>START / PAUSE</td><td>MENU (OPTIONS)</td></tr>
+				</table>
+				<div class="ctl-note left">THE FIRST GAMEPAD PLUGGED IN PLAYS P1, THE SECOND P2 (PRESS A BUTTON SO THE BROWSER SEES IT).</div>
+			</div>
+		</div>
+		<div class="tabpage hidden" id="tab-mech">
+			<div class="kpanel dimp wide mech">
+				<h4>GUARD</h4><p>NO BUTTON: HOLD BACK, AWAY FROM THE OPPONENT. STANDING BLOCKS HIGH HITS; CROUCHING (&darr;&larr;) BLOCKS LOW HITS.</p>
+				<h4>SPECIAL MOVES</h4><p>MOTIONS + A BUTTON, LIKE &darr; &searr; &rarr; <b class="bd bx">X</b>. EVERY FIGHTER HAS ITS OWN MOVE LIST AND STAND.</p>
+				<h4>POWER BAR</h4><p>FILLS AS YOU HIT AND GET HIT. SUPER MOVES SPEND IT.</p>
+				<h4>MOVEMENT</h4><p>DOUBLE-TAP FORWARD: DASH. DOUBLE-TAP BACK: BACK-DASH (MOST FIGHTERS).</p>
+				<h4>TRAINING</h4><p>THE DUMMY HAS INFINITE HEALTH AND NEVER ATTACKS. PAUSE OPENS THE TRAINING MENU.</p>
 			</div>
 		</div>
 	</div>
@@ -186,6 +227,14 @@
 <div id="ingame" class="hidden"><span id="roomtag" class="hidden"></span><button class="btn" id="leave">LEAVE</button></div>
 <div id="toast" class="hidden"></div>
 
+<script>
+try {
+	if (localStorage.getItem("jb_cfgver") !== "2") {
+		for (const k of Object.keys(localStorage)) if (/save\/config/i.test(k)) localStorage.removeItem(k);
+		localStorage.setItem("jb_cfgver", "2");
+	}
+} catch (e) { /* storage blocked */ }
+</script>
 <script>
 // ---------------------------------------------------------------- config
 const LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
@@ -199,10 +248,11 @@ function show(id) {
 	for (const s of screens) $(s).classList.toggle("hidden", s !== id);
 	current = id;
 	const f = $("footer");
-	if (id === "s-menu") f.innerHTML = "&uarr;&darr; MOVE &middot; ENTER / Z : SELECT";
+	if (id === "s-menu") f.innerHTML = "W S / &uarr;&darr; : MOVE &middot; ENTER / J : SELECT";
 	else if (id === "s-room") f.innerHTML = "ENTER / C : COPY LINK &middot; ESC : LEAVE ROOM";
 	else if (id === "s-join") f.innerHTML = "ENTER : JOIN &middot; BACKSPACE : ERASE &middot; ESC : CANCEL";
-	else if (id === "s-controls" || id === "s-connect") f.innerHTML = "ESC : BACK";
+	else if (id === "s-controls") f.innerHTML = "A D / &larr;&rarr; : TABS &middot; ESC : BACK";
+	else if (id === "s-connect") f.innerHTML = "ESC : BACK";
 	else f.innerHTML = "";
 }
 function toast(t) { const el = $("toast"); el.textContent = t; el.classList.remove("hidden"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add("hidden"), 2200); }
@@ -242,7 +292,8 @@ function act(a) {
 	if (a === "create") createRoom();
 	else if (a === "join") openJoin();
 	else if (a === "training") startTraining();
-	else if (a === "controls") show("s-controls");
+	else if (a === "versus") startVersus();
+	else if (a === "controls") { show("s-controls"); setTab(0); }
 }
 
 // ---------------------------------------------------------------- rooms
@@ -335,14 +386,51 @@ function copyLink() {
 $("room-link").addEventListener("click", copyLink);
 $("leave").addEventListener("click", () => { location.href = location.pathname; });
 
+// ---------------------------------------------------------------- controls tabs
+const TABS = ["kb", "pad", "mech"];
+let tabIdx = 0;
+function setTab(i) {
+	tabIdx = (i + TABS.length) % TABS.length;
+	document.querySelectorAll("#ctl-tabs .tab").forEach((b, k) => b.classList.toggle("on", k === tabIdx));
+	TABS.forEach((t, k) => $("tab-" + t).classList.toggle("hidden", k !== tabIdx));
+}
+document.querySelectorAll("#ctl-tabs .tab").forEach((b, k) => b.addEventListener("click", () => setTab(k)));
+
+// ---------------------------------------------------------------- local versus
+function startVersus() {
+	window.JB_ALIAS = false; // two players: P1 = WASD side, P2 = arrows side
+	if (!window.__jbReady) $("overlay").classList.remove("hidden");
+	bootEngine(["-jbmode", "versus"]);
+}
+
+// ---------------------------------------------------------------- key aliases
+// The engine binds P1 to W A S D + C V B F G H (Enter start, Esc pause) and
+// P2 to the arrows + J K L U I O (Backspace start). When only one person
+// plays here (online, training), the arrow side drives P1 too.
+const ALIAS = { ArrowUp: "KeyW", ArrowLeft: "KeyA", ArrowDown: "KeyS", ArrowRight: "KeyD",
+	KeyJ: "KeyC", KeyK: "KeyV", KeyL: "KeyB", KeyU: "KeyF", KeyI: "KeyG", KeyO: "KeyH", Backspace: "Escape" };
+window.JB_ALIAS = true;
+for (const type of ["keydown", "keyup"]) {
+	window.addEventListener(type, (e) => {
+		if (!window.JB_ALIAS || !$("jb").classList.contains("hidden")) return; // page menus, or two players
+		const to = ALIAS[e.code];
+		if (!to) return;
+		e.preventDefault(); e.stopImmediatePropagation();
+		if (e.repeat) return;
+		const key = to === "Escape" ? "Escape" : to.slice(3).toLowerCase();
+		window.dispatchEvent(new KeyboardEvent(type, { code: to, key, bubbles: true, cancelable: true }));
+	}, true);
+}
+
 // ---------------------------------------------------------------- keyboard for the page screens
 window.addEventListener("keydown", (e) => {
 	if ($("jb").classList.contains("hidden")) return; // engine has the keyboard
 	const k = e.key;
 	if (current === "s-menu") {
-		if (k === "ArrowDown") selMenu(menuIdx + 1);
-		else if (k === "ArrowUp") selMenu(menuIdx - 1);
-		else if (k === "Enter" || k === "z" || k === "Z") act(items()[menuIdx].dataset.act);
+		const c = e.code;
+		if (c === "ArrowDown" || c === "KeyS") selMenu(menuIdx + 1);
+		else if (c === "ArrowUp" || c === "KeyW") selMenu(menuIdx - 1);
+		else if (c === "Enter" || c === "Space" || c === "KeyJ" || c === "KeyC" || c === "KeyZ") act(items()[menuIdx].dataset.act);
 		else return;
 	} else if (current === "s-room") {
 		if (k === "Enter" || k === "c" || k === "C") copyLink();
@@ -354,6 +442,8 @@ window.addEventListener("keydown", (e) => {
 		else if (k === "Enter") { if (joinBuf.length === 6) joinRoom(joinBuf); else $("join-msg").textContent = "THE CODE HAS 6 CHARACTERS."; }
 		else if (/^[a-zA-Z0-9]$/.test(k) && !e.ctrlKey && !e.metaKey) { takeText(k); }
 		else return;
+	} else if (current === "s-controls" && ["ArrowLeft", "ArrowRight", "KeyA", "KeyD"].includes(e.code)) {
+		setTab(tabIdx + (e.code === "ArrowLeft" || e.code === "KeyA" ? -1 : 1));
 	} else if (current === "s-controls" || current === "s-connect") {
 		if (k === "Escape" || k === "Enter" || k === "Backspace") { if (current === "s-connect") location.href = location.pathname; else { show("s-menu"); selMenu(menuIdx); } }
 		else return;

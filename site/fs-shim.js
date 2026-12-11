@@ -334,6 +334,22 @@
 				const f = getFd(fd);
 				if (f.node.type !== "file") throw errnoError("EISDIR", f.path);
 				const pos = (position === null || position === undefined) ? f.pos : position;
+				if (f.node.buf === null && f.node.sparse) {
+					const hit = sparseHit(f.node.sparse, pos, Math.min(pos + length, f.node.size));
+					if (hit) {
+						buffer.set(hit, offset);
+						if (position === null || position === undefined) f.pos = pos + hit.length;
+						callback(null, hit.length);
+						return;
+					}
+					sparseRead(f.node, f.path, pos, length).then((src) => {
+						const n = src.length;
+						if (n > 0) buffer.set(src, offset);
+						if (position === null || position === undefined) f.pos = pos + n;
+						callback(null, n);
+					}, (err) => { if (!err.code) err.code = "EIO"; callback(err); });
+					return;
+				}
 				const data = fileData(f.node);
 				const n = Math.max(0, Math.min(length, data.length - pos));
 				if (n > 0) buffer.set(data.subarray(pos, pos + n), offset);
@@ -389,6 +405,11 @@
 			if (r.node && r.node.type === "file" && r.node.lazy) {
 				if (flags & constants.O_TRUNC) {
 					discardLazy(r.node); // content is discarded anyway: skip the download
+				} else if ((flags & 3) === constants.O_RDONLY && sparseEligible(r.node)) {
+					sparseInit(r.node, path).then(() => {
+						try { callback(null, finish()); } catch (err) { callback(err); }
+					}, (err) => { if (!err.code) err.code = "EIO"; callback(err); });
+					return;
 				} else {
 					afterHydrate(r.node, path, callback, () => callback(null, finish()));
 					return;
@@ -773,6 +794,7 @@
 				delete node.lazy;
 				lazyState.hydrated++;
 				lazyState.hydratedBytes += l.compSize;
+				if (l.compSize > 1e6) (globalThis.__fsBig = globalThis.__fsBig || []).push(path + " " + (l.compSize / 1e6).toFixed(1) + (node.sparse ? " (sparse→full)" : ""));
 			}
 		})();
 		node.lazyFetch.then(() => { delete node.lazyFetch; }, () => { delete node.lazyFetch; });
@@ -786,6 +808,105 @@
 		node.size = 0;
 		delete node.lazy;
 		lazyState.hydrated++;
+	}
+
+	// Sparse reads (JBattle): big files stored uncompressed in the zip
+	// (sprite files) are read block by block on demand instead of being
+	// downloaded whole on open, so e.g. the select screen only fetches the
+	// portraits it needs. A file that keeps missing blocks (a full sprite
+	// load) is then downloaded whole in one request.
+	const SPARSE_MIN = 512 * 1024;
+	const SPARSE_BLOCK = 32 * 1024;
+	const SPARSE_MAX_MISSES = 24;
+	function sparseEligible(node) {
+		const l = node.lazy;
+		return !!(l && l.method === 0 && l.size >= SPARSE_MIN);
+	}
+	function sparseInit(node, path) {
+		if (node.sparse) return node.sparse.ready;
+		const l = node.lazy;
+		const sp = { l, blocks: new Map(), pending: new Map(), misses: 0, dataStart: 0, segs: [] };
+		node.sparse = sp;
+		sp.ready = (async () => {
+			const r = await fetchRange(l.url, l.hdrOffset, l.hdrOffset + LOCAL_HDR_SLACK - 1, l.ifRange);
+			if (!r.partial) throw new Error("zip: no range support for " + path);
+			const v = new DataView(r.buf.buffer, r.buf.byteOffset, r.buf.byteLength);
+			if (v.getUint32(0, true) !== 0x04034b50) throw new Error("zip: bad local header for " + path);
+			sp.dataStart = l.hdrOffset + 30 + v.getUint16(26, true) + v.getUint16(28, true);
+			// Optional header index built by tools/sffhdr.py: known byte ranges.
+			try {
+				const hr = lookup(path + ".jbhdr");
+				if (hr.node && hr.node.type === "file") {
+					await hydrate(hr.node, path + ".jbhdr");
+					const d = hr.node.buf.subarray(0, hr.node.size);
+					const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+					for (let o = 0; o + 6 <= d.length;) {
+						const off = dv.getUint32(o, true), len = dv.getUint16(o + 4, true);
+						sp.segs.push({ start: off, bytes: d.subarray(o + 6, o + 6 + len) });
+						o += 6 + len;
+					}
+					sp.segs.sort((x, y) => x.start - y.start);
+				}
+			} catch (e) { /* no index: plain block reads */ }
+		})();
+		sp.ready.catch(() => { if (node.sparse === sp) delete node.sparse; });
+		return sp.ready;
+	}
+	// Bytes [pos, end) if already known (header index or cached block), else null.
+	function sparseHit(sp, pos, end) {
+		if (end <= pos) return new Uint8Array(0);
+		const segs = sp.segs;
+		let lo = 0, hi = segs.length - 1;
+		while (lo <= hi) {
+			const mid = (lo + hi) >> 1;
+			if (segs[mid].start <= pos) lo = mid + 1; else hi = mid - 1;
+		}
+		if (hi >= 0) {
+			const sg = segs[hi];
+			if (end <= sg.start + sg.bytes.length) return sg.bytes.subarray(pos - sg.start, end - sg.start);
+		}
+		const i = Math.floor(pos / SPARSE_BLOCK);
+		if (i === Math.floor((end - 1) / SPARSE_BLOCK)) {
+			const blk = sp.blocks.get(i);
+			if (blk) return blk.subarray(pos - i * SPARSE_BLOCK, end - i * SPARSE_BLOCK);
+		}
+		return null;
+	}
+	function sparseBlock(node, sp, i) {
+		const have = sp.blocks.get(i);
+		if (have) return Promise.resolve(have);
+		let p = sp.pending.get(i);
+		if (p) return p;
+		sp.misses++;
+		const a = i * SPARSE_BLOCK, b = Math.min(sp.l.size, a + SPARSE_BLOCK) - 1;
+		p = fetchRange(sp.l.url, sp.dataStart + a, sp.dataStart + b, sp.l.ifRange).then((r) => {
+			if (!r.partial || r.buf.length < b - a + 1) throw new Error("zip: short sparse read");
+			const blk = r.buf.subarray(0, b - a + 1);
+			sp.blocks.set(i, blk);
+			sp.pending.delete(i);
+			return blk;
+		}, (err) => { sp.pending.delete(i); throw err; });
+		sp.pending.set(i, p);
+		return p;
+	}
+	async function sparseRead(node, path, pos, length) {
+		const sp = node.sparse;
+		const end = Math.min(pos + length, node.size);
+		if (end <= pos) return new Uint8Array(0);
+		if (node.buf === null && node.lazy && sp.misses >= SPARSE_MAX_MISSES) {
+			await hydrate(node, path); // reading most of it: fetch the rest in one go
+		}
+		if (node.buf !== null) return node.buf.subarray(pos, end);
+		const first = Math.floor(pos / SPARSE_BLOCK), last = Math.floor((end - 1) / SPARSE_BLOCK);
+		const blks = await Promise.all(Array.from({ length: last - first + 1 }, (_, k) => sparseBlock(node, sp, first + k)));
+		if (node.buf !== null) return node.buf.subarray(pos, end);
+		const out = new Uint8Array(end - pos);
+		for (let k = 0; k < blks.length; k++) {
+			const bs = (first + k) * SPARSE_BLOCK;
+			const from = Math.max(pos, bs), to = Math.min(end, bs + blks[k].length);
+			out.set(blks[k].subarray(from - bs, to - bs), from - pos);
+		}
+		return out;
 	}
 
 	// Run fn once node's content is hydrated; failures reach the callback

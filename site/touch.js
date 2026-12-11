@@ -6,8 +6,8 @@
 // simulates a gamepad by dispatching synthetic KeyboardEvents to window with
 // the codes bound in the default P1 config (defaultConfig.ini [Keys_P1]):
 //
-//   up/down/left/right = arrows          start = RETURN (Enter)
-//   A=z  B=x  C=c  X=a  Y=s  Z=d         menu/back = Escape
+//   up/down/left/right = W A S D         start = RETURN (Enter)
+//   A=c  B=v  C=b  X=f  Y=g  Z=h         menu/back = Escape
 //
 // Layout: 8-way D-pad bottom-left (radial hit zones, slide to change
 // direction), six action buttons bottom-right in two arcs (XYZ over ABC),
@@ -21,10 +21,9 @@
 (() => {
 	// KeyboardEvent.code -> .key for everything we emit.
 	const KEY_OF = {
-		ArrowUp: "ArrowUp", ArrowDown: "ArrowDown",
-		ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight",
-		KeyZ: "z", KeyX: "x", KeyC: "c",
-		KeyA: "a", KeyS: "s", KeyD: "d",
+		KeyW: "w", KeyS: "s", KeyA: "a", KeyD: "d",
+		KeyC: "c", KeyV: "v", KeyB: "b",
+		KeyF: "f", KeyG: "g", KeyH: "h",
 		Enter: "Enter", Escape: "Escape",
 	};
 
@@ -32,12 +31,12 @@
 	// thumb; cx/cy are button-centre offsets from the bottom-right anchor in
 	// units of --tu (button diameter).
 	const BUTTONS = [
-		{ label: "A", code: "KeyZ", cx: 2.75, cy: 0.55 },
-		{ label: "B", code: "KeyX", cx: 1.70, cy: 0.80 },
-		{ label: "C", code: "KeyC", cx: 0.65, cy: 1.05 },
-		{ label: "X", code: "KeyA", cx: 2.90, cy: 1.60 },
-		{ label: "Y", code: "KeyS", cx: 1.85, cy: 1.85 },
-		{ label: "Z", code: "KeyD", cx: 0.80, cy: 2.10 },
+		{ label: "A", code: "KeyC", cx: 2.75, cy: 0.55 },
+		{ label: "B", code: "KeyV", cx: 1.70, cy: 0.80 },
+		{ label: "C", code: "KeyB", cx: 0.65, cy: 1.05 },
+		{ label: "X", code: "KeyF", cx: 2.90, cy: 1.60 },
+		{ label: "Y", code: "KeyG", cx: 1.85, cy: 1.85 },
+		{ label: "Z", code: "KeyH", cx: 0.80, cy: 2.10 },
 	];
 
 	// 8 direction sectors, 45 deg each, counter-clockwise from +x (right).
@@ -46,7 +45,7 @@
 		DIR_R, DIR_R | DIR_U, DIR_U, DIR_U | DIR_L,
 		DIR_L, DIR_L | DIR_D, DIR_D, DIR_D | DIR_R,
 	];
-	const DIR_CODE = { [DIR_U]: "ArrowUp", [DIR_D]: "ArrowDown", [DIR_L]: "ArrowLeft", [DIR_R]: "ArrowRight" };
+	const DIR_CODE = { [DIR_U]: "KeyW", [DIR_D]: "KeyS", [DIR_L]: "KeyA", [DIR_R]: "KeyD" };
 
 	const HIDDEN_LS_KEY = "ikemen.touch.hidden";
 	const isTouchDevice = () =>
