@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JBattle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen&display=swap" rel="stylesheet">
+<style>
+	:root { --gold: #ffd23f; --gold2: #f0a81c; --ink: #120b22; --panel: rgba(18, 11, 34, .88); --line: #6b4fa3; --text: #e9e3f7; --muted: #a99cc6; --blue: #5ec8ff; }
+	html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: var(--text); font-family: "Silkscreen", monospace; }
+	#stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
+	#ikemen-canvas { display: block; background: #000; width: min(100vw, calc(100vh * 16 / 9)); height: min(100vh, calc(100vw * 9 / 16)); }
+	/* engine boot overlay (driven by main.js) */
+	#overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #000; color: var(--text); z-index: 10; }
+	#overlay.hidden, .hidden { display: none !important; }
+	#overlay h1 { font: 22px "Press Start 2P", monospace; color: var(--gold); margin: 0; text-shadow: 3px 3px 0 #000; }
+	#progress-track { width: min(60vw, 420px); height: 10px; background: #221637; border: 2px solid var(--line); }
+	#progress-bar { width: 0%; height: 100%; background: var(--gold); transition: width .1s linear; }
+	#status { color: var(--muted); font-size: 14px; }
+	#error { display: none; max-width: min(90vw, 700px); max-height: 40vh; overflow: auto; white-space: pre-wrap; color: #f66; background: #180808; border: 1px solid #522; padding: 10px 14px; font: 12px/1.4 ui-monospace, monospace; }
+	#credit { display: none; }
+
+	/* JBattle screens */
+	#jb { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+		background: repeating-linear-gradient(-45deg, rgba(255,255,255,.035) 0 40px, transparent 40px 80px), radial-gradient(ellipse at top, #2a1a52 0%, #0d0819 70%); }
+	.screen { width: min(92vw, 860px); display: flex; flex-direction: column; align-items: center; gap: 22px; }
+	.title { font: clamp(26px, 6vw, 58px) "Press Start 2P", monospace; color: var(--gold); text-shadow: 4px 4px 0 #000, 0 0 24px rgba(255,210,63,.25); letter-spacing: 2px; margin: 0; text-align: center; }
+	.sub { color: var(--muted); font-size: 15px; letter-spacing: 1px; text-align: center; }
+	.menu { display: flex; flex-direction: column; gap: 6px; width: min(92vw, 620px); }
+	.menu .group { color: var(--blue); font-size: 15px; margin: 10px 0 2px 6px; letter-spacing: 1px; }
+	.item { display: flex; align-items: center; gap: 14px; padding: 10px 14px; font: clamp(16px, 2.6vw, 24px) "Press Start 2P", monospace; color: #cfc6e6; background: transparent; border: 0; text-align: left; cursor: pointer; }
+	.item .arrow { color: var(--gold); visibility: hidden; width: 1.2em; }
+	.item.sel { background: rgba(255,210,63,.14); color: var(--gold); }
+	.item.sel .arrow { visibility: visible; }
+	.panel { width: 100%; background: var(--panel); border: 3px solid var(--gold); box-shadow: 6px 6px 0 #000; padding: 22px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px; position: relative; }
+	.panel.dim { border-color: #4b3a72; }
+	.label { color: var(--muted); font-size: 15px; letter-spacing: 2px; }
+	.code { font: clamp(40px, 9vw, 84px) "Press Start 2P", monospace; color: #fff; text-shadow: 5px 5px 0 #000; letter-spacing: 8px; }
+	.code b { color: var(--gold); font-weight: normal; }
+	.link { color: var(--blue); font-size: 15px; word-break: break-all; text-align: center; }
+	.hint { color: var(--muted); font-size: 13px; text-align: center; }
+	.big { font: clamp(16px, 2.6vw, 26px) "Press Start 2P", monospace; color: #fff; text-align: center; }
+	.dots::after { content: ""; animation: dots 1.4s steps(4) infinite; }
+	@keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+	.boxes { display: flex; gap: 10px; }
+	.boxes .gap { width: 14px; }
+	.box { width: clamp(38px, 7vw, 64px); height: clamp(52px, 9.5vw, 86px); border: 2px solid #4b3a72; background: #140b26; display: flex; align-items: center; justify-content: center; font: clamp(22px, 4vw, 40px) "Press Start 2P", monospace; color: var(--gold); }
+	.box.cur { border-color: var(--gold); }
+	.footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px; text-align: center; color: #cfc6e6; font-size: 13px; background: rgba(0,0,0,.55); letter-spacing: 1px; z-index: 21; }
+	.btnrow { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+	.btn { font: 12px "Press Start 2P", monospace; padding: 10px 14px; background: #221637; color: var(--text); border: 2px solid var(--line); cursor: pointer; }
+	.btn:hover { border-color: var(--gold); color: var(--gold); }
+	table.ctl { border-collapse: collapse; width: 100%; font-size: 15px; }
+	table.ctl td { padding: 7px 10px; border-bottom: 1px dashed #3a2b5c; }
+	table.ctl td:first-child { color: var(--muted); }
+	table.ctl td:last-child { text-align: right; }
+	kbd { font: 12px "Press Start 2P", monospace; background: #2a1d46; border: 2px solid var(--line); border-bottom-width: 4px; padding: 4px 7px; color: #fff; margin-left: 4px; display: inline-block; }
+	.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; width: 100%; }
+	@media (max-width: 700px) { .cols { grid-template-columns: 1fr; } }
+	h3 { font: 13px "Press Start 2P", monospace; color: var(--gold); margin: 0 0 6px; }
+	#toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: #221637; border: 2px solid var(--gold); padding: 10px 16px; z-index: 50; font-size: 14px; }
+	#ingame { position: fixed; top: 8px; right: 8px; z-index: 30; display: flex; gap: 8px; }
+	#ingame .btn { font-size: 10px; padding: 7px 9px; opacity: .75; }
+	#ingame .btn:hover { opacity: 1; }
+	#roomtag { font: 10px "Press Start 2P", monospace; padding: 7px 9px; background: #221637; border: 2px solid var(--line); color: var(--gold); opacity: .8; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="ikemen-canvas" width="1280" height="720"></canvas></div>
+<div id="overlay" class="hidden">
+	<h1>JBATTLE</h1>
+	<div id="progress-track"><div id="progress-bar"></div></div>
+	<div id="status">Starting&hellip;</div>
+	<pre id="error"></pre>
+</div>
+<div id="credit"></div>
+
+<div id="jb">
+	<!-- server wake-up / loading -->
+	<div class="screen" id="s-wake">
+		<h1 class="title">JBATTLE</h1>
+		<div class="panel dim">
+			<div class="big"><span id="wake-msg">WAKING UP THE SERVER</span><span class="dots"></span></div>
+			<div id="progress-track" style="width:100%"><div id="wake-bar" style="width:0%;height:100%;background:var(--gold);transition:width .5s"></div></div>
+			<div class="hint" id="wake-hint">The free server sleeps when nobody is playing. This can take up to a minute.</div>
+		</div>
+	</div>
+
+	<!-- main menu -->
+	<div class="screen hidden" id="s-menu">
+		<h1 class="title">JBATTLE</h1>
+		<div class="sub">JOJO'S BIZARRE ADVENTURE M.U.G.E.N &middot; ONLINE</div>
+		<div class="menu" id="menu">
+			<div class="group">PRIVATE ROOMS</div>
+			<button class="item" data-act="create"><span class="arrow">&raquo;</span>CREATE AN ONLINE ROOM</button>
+			<button class="item" data-act="join"><span class="arrow">&raquo;</span>JOIN A ROOM</button>
+			<div class="group">SOLO</div>
+			<button class="item" data-act="training"><span class="arrow">&raquo;</span>TRAINING</button>
+			<button class="item" data-act="controls"><span class="arrow">&raquo;</span>CONTROLS</button>
+		</div>
+	</div>
+
+	<!-- create room -->
+	<div class="screen hidden" id="s-room">
+		<h1 class="title" style="font-size:clamp(20px,4.5vw,40px)">ONLINE ROOM</h1>
+		<div class="panel">
+			<div class="label">ROOM CODE</div>
+			<div class="code" id="room-code"></div>
+			<div class="label">INVITE LINK</div>
+			<div class="link" id="room-link"></div>
+		</div>
+		<div class="panel dim">
+			<div class="big" id="room-wait">WAITING FOR THE OPPONENT<span class="dots"></span></div>
+			<div class="hint">SEND THEM THE LINK: THEY JOIN HERE DIRECTLY, OR THEY CAN TYPE THE CODE.</div>
+			<div class="hint" id="room-load"></div>
+		</div>
+	</div>
+
+	<!-- join room -->
+	<div class="screen hidden" id="s-join">
+		<h1 class="title" style="font-size:clamp(20px,4.5vw,40px)">JOIN A ROOM</h1>
+		<div class="panel">
+			<div class="label">ROOM CODE</div>
+			<div class="boxes" id="boxes"></div>
+			<div class="hint">TYPE THE CODE, OR PASTE THE LINK (CTRL+V).</div>
+		</div>
+		<div class="hint" id="join-msg">ENTER THE 6 CHARACTERS YOUR FRIEND SENT YOU.</div>
+	</div>
+
+	<!-- connecting (guest) -->
+	<div class="screen hidden" id="s-connect">
+		<h1 class="title" style="font-size:clamp(20px,4.5vw,40px)">ROOM <span id="conn-code"></span></h1>
+		<div class="panel dim">
+			<div class="big" id="conn-msg">CONNECTING<span class="dots"></span></div>
+			<div class="hint" id="conn-load"></div>
+		</div>
+	</div>
+
+	<!-- controls -->
+	<div class="screen hidden" id="s-controls">
+		<h1 class="title" style="font-size:clamp(20px,4.5vw,40px)">CONTROLS</h1>
+		<div class="panel" style="align-items:stretch">
+			<div class="cols">
+				<div>
+					<h3>MOVE</h3>
+					<table class="ctl">
+						<tr><td>WALK / BLOCK</td><td><kbd>&larr;</kbd><kbd>&rarr;</kbd></td></tr>
+						<tr><td>JUMP</td><td><kbd>&uarr;</kbd></td></tr>
+						<tr><td>CROUCH</td><td><kbd>&darr;</kbd></td></tr>
+						<tr><td>BLOCK</td><td>HOLD AWAY</td></tr>
+					</table>
+				</div>
+				<div>
+					<h3>ATTACK</h3>
+					<table class="ctl">
+						<tr><td>BUTTON A</td><td><kbd>Z</kbd></td></tr>
+						<tr><td>BUTTON B</td><td><kbd>X</kbd></td></tr>
+						<tr><td>BUTTON C</td><td><kbd>C</kbd></td></tr>
+						<tr><td>BUTTON X</td><td><kbd>A</kbd></td></tr>
+						<tr><td>BUTTON Y</td><td><kbd>S</kbd></td></tr>
+						<tr><td>BUTTON Z</td><td><kbd>D</kbd></td></tr>
+					</table>
+				</div>
+			</div>
+			<div class="cols">
+				<div>
+					<h3>MENUS</h3>
+					<table class="ctl">
+						<tr><td>CONFIRM / PICK</td><td><kbd>Z</kbd> OR <kbd>ENTER</kbd></td></tr>
+						<tr><td>BACK</td><td><kbd>ESC</kbd></td></tr>
+						<tr><td>PAUSE / TRAINING MENU</td><td><kbd>ENTER</kbd></td></tr>
+					</table>
+				</div>
+				<div>
+					<h3>TIPS</h3>
+					<div class="hint" style="text-align:left">In JoJo characters, the Stand button and special moves differ per character: try the X, Y and Z buttons. A USB or Bluetooth controller also works.</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+<div class="footer" id="footer">&uarr;&darr; MOVE &middot; ENTER / Z : SELECT &middot; ESC : BACK</div>
+<div id="ingame" class="hidden"><span id="roomtag" class="hidden"></span><button class="btn" id="leave">LEAVE</button></div>
+<div id="toast" class="hidden"></div>
+
+<script>
+// ---------------------------------------------------------------- config
+const LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+const RELAY_HOST = LOCAL ? location.host : "jbattle-295s.onrender.com";
+window.JB_DEFER = true;
+const $ = (id) => document.getElementById(id);
+const screens = ["s-wake", "s-menu", "s-room", "s-join", "s-connect", "s-controls"];
+let current = "s-wake", relayUp = false, mode = null;
+
+function show(id) {
+	for (const s of screens) $(s).classList.toggle("hidden", s !== id);
+	current = id;
+	const f = $("footer");
+	if (id === "s-menu") f.innerHTML = "&uarr;&darr; MOVE &middot; ENTER / Z : SELECT";
+	else if (id === "s-room") f.innerHTML = "ENTER / C : COPY LINK &middot; ESC : LEAVE ROOM";
+	else if (id === "s-join") f.innerHTML = "ENTER : JOIN &middot; BACKSPACE : ERASE &middot; ESC : CANCEL";
+	else if (id === "s-controls" || id === "s-connect") f.innerHTML = "ESC : BACK";
+	else f.innerHTML = "";
+}
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.remove("hidden"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add("hidden"), 2200); }
+
+// ---------------------------------------------------------------- wake the relay
+const relayHttp = (LOCAL ? "http://" : "https://") + RELAY_HOST;
+async function wakeRelay() {
+	const started = Date.now();
+	const tick = setInterval(() => { $("wake-bar").style.width = Math.min(95, (Date.now() - started) / 600) + "%"; }, 300);
+	for (let i = 0; i < 40 && !relayUp; i++) {
+		try {
+			const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 70000);
+			await fetch(relayHttp + "/healthz?t=" + Date.now(), { mode: "no-cors", cache: "no-store", signal: ctl.signal });
+			clearTimeout(to); relayUp = true;
+		} catch (e) { await new Promise((r) => setTimeout(r, 2000)); }
+	}
+	clearInterval(tick); $("wake-bar").style.width = "100%";
+	if (!relayUp) { $("wake-msg").textContent = "SERVER UNREACHABLE"; $("wake-hint").textContent = "Online rooms are unavailable right now. Training still works."; }
+	setTimeout(afterWake, 300);
+}
+function afterWake() {
+	const q = new URLSearchParams(location.search);
+	const r = (q.get("room") || q.get("salon") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+	if (r.length === 6) { joinRoom(r); return; }
+	show("s-menu"); selMenu(0);
+}
+
+// ---------------------------------------------------------------- menu
+const items = () => [...document.querySelectorAll("#menu .item")];
+let menuIdx = 0;
+function selMenu(i) { const it = items(); menuIdx = (i + it.length) % it.length; it.forEach((el, k) => el.classList.toggle("sel", k === menuIdx)); }
+document.querySelectorAll("#menu .item").forEach((el, i) => {
+	el.addEventListener("mouseenter", () => selMenu(i));
+	el.addEventListener("click", () => act(el.dataset.act));
+});
+function act(a) {
+	if (a === "create") createRoom();
+	else if (a === "join") openJoin();
+	else if (a === "training") startTraining();
+	else if (a === "controls") show("s-controls");
+}
+
+// ---------------------------------------------------------------- rooms
+const ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function newCode() { const a = new Uint32Array(6); crypto.getRandomValues(a); return [...a].map((n) => ALPH[n % ALPH.length]).join(""); }
+function fmtCode(c) { return c.slice(0, 3) + " <b>" + c.slice(3) + "</b>"; }
+function inviteLink(c) { return location.origin + location.pathname + "?room=" + c; }
+
+function bootEngine(args, extra) {
+	window.IKEMEN_ARGS = args;
+	window.JBATTLE = Object.assign({ relay: (LOCAL ? "ws://" : "wss://") + RELAY_HOST + "/relay" }, extra || {});
+	window.JBATTLE.onConnected = () => { $("jb").classList.add("hidden"); $("footer").classList.add("hidden"); };
+	window.JBATTLE.onExit = () => { location.href = location.pathname; };
+	window.JBATTLE.onLeft = () => { toast("YOUR OPPONENT LEFT"); setTimeout(() => location.href = location.pathname, 2500); };
+	window.JBATTLE.onError = (e) => { if (mode === "host" || mode === "guest") { $(mode === "host" ? "room-load" : "conn-msg").textContent = "CONNECTION PROBLEM: " + e; } };
+	// mirror engine download progress into the room screens
+	const st = $("status");
+	new MutationObserver(() => { const t = st.textContent; $("room-load").textContent = t; $("conn-load").textContent = t; }).observe(st, { childList: true, characterData: true, subtree: true });
+	$("ingame").classList.remove("hidden");
+	window.ikemenBoot();
+}
+
+function createRoom() {
+	if (!relayUp) { toast("SERVER IS OFFLINE"); return; }
+	mode = "host";
+	const c = newCode();
+	$("room-code").innerHTML = fmtCode(c);
+	$("room-link").textContent = inviteLink(c);
+	$("roomtag").textContent = "ROOM " + c; $("roomtag").classList.remove("hidden");
+	show("s-room");
+	history.replaceState(null, "", location.pathname);
+	bootEngine(["-jbmode", "host"], { role: "host", room: c });
+}
+
+let joinBuf = "";
+function renderBoxes() {
+	const b = $("boxes"); b.innerHTML = "";
+	for (let i = 0; i < 6; i++) {
+		if (i === 3) { const g = document.createElement("div"); g.className = "gap"; b.appendChild(g); }
+		const d = document.createElement("div"); d.className = "box" + (i === joinBuf.length ? " cur" : ""); d.textContent = joinBuf[i] || ""; b.appendChild(d);
+	}
+}
+function openJoin() { joinBuf = ""; renderBoxes(); $("join-msg").textContent = "ENTER THE 6 CHARACTERS YOUR FRIEND SENT YOU."; show("s-join"); }
+function takeText(t) {
+	const m = /[?&](?:room|salon)=([A-Za-z0-9]{6})/.exec(t);
+	const s = (m ? m[1] : t).toUpperCase().replace(/[^A-Z0-9]/g, "");
+	joinBuf = (joinBuf + s).slice(0, 6); renderBoxes();
+	if (m && joinBuf.length === 6) joinRoom(joinBuf);
+}
+function joinRoom(c) {
+	if (!relayUp) { toast("SERVER IS OFFLINE"); show("s-menu"); return; }
+	mode = "guest";
+	$("conn-code").textContent = c;
+	$("conn-msg").innerHTML = 'LOADING THE GAME<span class="dots"></span>';
+	$("roomtag").textContent = "ROOM " + c; $("roomtag").classList.remove("hidden");
+	show("s-connect");
+	history.replaceState(null, "", location.pathname + "?room=" + c);
+	bootEngine(["-jbmode", "guest"], { role: "guest", room: c, onPeer: () => { $("conn-msg").innerHTML = 'OPPONENT FOUND! SYNCING<span class="dots"></span>'; } });
+}
+function startTraining() {
+	mode = "training";
+	$("jb").classList.add("hidden"); $("footer").classList.add("hidden");
+	$("overlay").classList.remove("hidden");
+	bootEngine(["-jbmode", "training"]);
+}
+
+function copyLink() {
+	const t = $("room-link").textContent;
+	(navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast("LINK COPIED"), () => toast("COPY: " + t));
+}
+$("room-link").addEventListener("click", copyLink);
+$("leave").addEventListener("click", () => { location.href = location.pathname; });
+
+// ---------------------------------------------------------------- keyboard for the page screens
+window.addEventListener("keydown", (e) => {
+	if ($("jb").classList.contains("hidden")) return; // engine has the keyboard
+	const k = e.key;
+	if (current === "s-menu") {
+		if (k === "ArrowDown") selMenu(menuIdx + 1);
+		else if (k === "ArrowUp") selMenu(menuIdx - 1);
+		else if (k === "Enter" || k === "z" || k === "Z") act(items()[menuIdx].dataset.act);
+		else return;
+	} else if (current === "s-room") {
+		if (k === "Enter" || k === "c" || k === "C") copyLink();
+		else if (k === "Escape") location.href = location.pathname;
+		else return;
+	} else if (current === "s-join") {
+		if (k === "Escape") { show("s-menu"); selMenu(menuIdx); }
+		else if (k === "Backspace") { joinBuf = joinBuf.slice(0, -1); renderBoxes(); }
+		else if (k === "Enter") { if (joinBuf.length === 6) joinRoom(joinBuf); else $("join-msg").textContent = "THE CODE HAS 6 CHARACTERS."; }
+		else if (/^[a-zA-Z0-9]$/.test(k) && !e.ctrlKey && !e.metaKey) { takeText(k); }
+		else return;
+	} else if (current === "s-controls" || current === "s-connect") {
+		if (k === "Escape" || k === "Enter" || k === "Backspace") { if (current === "s-connect") location.href = location.pathname; else { show("s-menu"); selMenu(menuIdx); } }
+		else return;
+	} else return;
+	e.preventDefault(); e.stopImmediatePropagation();
+}, true);
+window.addEventListener("paste", (e) => {
+	if (current !== "s-join" || $("jb").classList.contains("hidden")) return;
+	takeText((e.clipboardData || window.clipboardData).getData("text")); e.preventDefault(); e.stopImmediatePropagation();
+}, true);
+
+show("s-wake");
+wakeRelay();
+</script>
+<script src="wasm_exec.js"></script>
+<script src="parts.js"></script>
+<script src="fs-shim.js"></script>
+<script src="main.js"></script>
+<script src="touch.js"></script>
+</body>
+</html>
