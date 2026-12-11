@@ -19,7 +19,8 @@
 	#progress-bar { width: 0%; height: 100%; background: var(--gold); transition: width .1s linear; }
 	#status { color: var(--muted); font-size: 14px; }
 	#error { display: none; max-width: min(90vw, 700px); max-height: 40vh; overflow: auto; white-space: pre-wrap; color: #f66; background: #180808; border: 1px solid #522; padding: 10px 14px; font: 12px/1.4 ui-monospace, monospace; }
-	#credit { display: none; }
+	#credit { position: fixed; left: 0; right: 0; bottom: 40px; text-align: center; color: #6f6390; font-size: 11px; z-index: 22; }
+	#credit a { color: #8f82b4; }
 
 	/* JBattle screens */
 	#jb { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
@@ -74,7 +75,7 @@
 	<div id="status">Starting&hellip;</div>
 	<pre id="error"></pre>
 </div>
-<div id="credit"></div>
+<div id="credit">Engine: <a href="https://github.com/ikemen-engine/Ikemen-GO" target="_blank">Ikemen GO</a> (<a href="LICENCE-ikemen-go.txt" target="_blank">MIT</a>) &middot; menus: Ikemen GO screenpack (<a href="LICENCE-ikemen-screenpack.txt" target="_blank">CC-BY 3.0</a>) &middot; JoJo characters by their MUGEN creators</div>
 
 <div id="jb">
 	<!-- server wake-up / loading -->
@@ -260,6 +261,9 @@ function bootEngine(args, extra) {
 	const st = $("status");
 	new MutationObserver(() => { const t = st.textContent; $("room-load").textContent = t; $("conn-load").textContent = t; }).observe(st, { childList: true, characterData: true, subtree: true });
 	$("ingame").classList.remove("hidden");
+	if (extra && extra.role) setInterval(() => fetch(relayHttp + "/healthz?k=" + Date.now(), { mode: "no-cors", cache: "no-store" }).catch(() => {}), 4 * 60 * 1000);
+	// hide the credit line once the game is showing
+	const cr = $("credit"); if (cr) cr.style.display = "none";
 	window.ikemenBoot();
 }
 
