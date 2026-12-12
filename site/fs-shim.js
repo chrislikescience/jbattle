@@ -872,12 +872,12 @@
 		}
 		return null;
 	}
-	function sparseBlock(node, sp, i) {
+	function sparseBlock(node, sp, i, prefetch) {
 		const have = sp.blocks.get(i);
 		if (have) return Promise.resolve(have);
 		let p = sp.pending.get(i);
 		if (p) return p;
-		sp.misses++;
+		if (!prefetch) sp.misses++;
 		const a = i * SPARSE_BLOCK, b = Math.min(sp.l.size, a + SPARSE_BLOCK) - 1;
 		p = fetchRange(sp.l.url, sp.dataStart + a, sp.dataStart + b, sp.l.ifRange).then((r) => {
 			if (!r.partial || r.buf.length < b - a + 1) throw new Error("zip: short sparse read");
@@ -1017,6 +1017,51 @@
 		await Promise.all(workers);
 		return { files: count, bytes: total };
 	}
+
+	// JBattle: fetch, in parallel, the parts of every indexed sprite file that
+	// the select screen reads (file header, first sprite, the given sprite
+	// groups and their palettes). The engine reads characters one at a time,
+	// so without this each one waits on several round trips in turn.
+	async function prefetchSprites(mountPoint, groups) {
+		mountPoint = absPath(mountPoint);
+		const start = getNode(mountPoint).node;
+		if (!start) return;
+		const jobs = [];
+		(function walk(dir, rel) {
+			for (const [name, node] of dir.children) {
+				if (node.type === "dir") walk(node, rel + name + "/");
+				else if (/\.sff$/i.test(name) && sparseEligible(node)) jobs.push({ path: mountPoint + "/" + rel + name, node });
+			}
+		})(start, "");
+		const worker = async () => {
+			for (let j; (j = jobs.shift()) !== undefined; ) {
+				try {
+					await sparseInit(j.node, j.path);
+					const sp = j.node.sparse;
+					if (!sp || !sp.segs.length || j.node.buf !== null) continue;
+					const want = new Set([0]);
+					const add = (a, b) => { for (let k = Math.floor(a / SPARSE_BLOCK); k <= Math.floor((b - 1) / SPARSE_BLOCK); k++) want.add(k); };
+					let lastPalEnd = 0, first = true;
+					for (const sg of sp.segs) {
+						if (sg.start === 0 || sg.bytes.length < 19) continue; // file header
+						const v = new DataView(sg.bytes.buffer, sg.bytes.byteOffset, sg.bytes.byteLength);
+						const len = v.getUint32(4, true), grp = v.getUint16(12, true), samePal = sg.bytes[18];
+						if (len === 0) continue;
+						const ds = sg.start + 32, de = Math.min(ds + len, j.node.size);
+						if (first || groups.includes(grp)) {
+							add(ds, de);
+							if (samePal && lastPalEnd) add(lastPalEnd - 768, lastPalEnd);
+						}
+						if (!samePal) lastPalEnd = de;
+						first = false;
+					}
+					await Promise.all([...want].map((k) => sparseBlock(j.node, sp, k, true).catch(() => {})));
+				} catch (e) { /* the engine falls back to on-demand reads */ }
+			}
+		};
+		await Promise.all(Array.from({ length: 8 }, worker));
+	}
+	globalThis.prefetchSprites = prefetchSprites;
 
 	// Overwrite unconditionally: wasm_exec.js may have installed its ENOSYS
 	// stubs already (script order is not guaranteed), and it resolves

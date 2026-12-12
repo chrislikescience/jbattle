@@ -1,3 +1,22 @@
+// JBattle background clock: while the tab is hidden, browsers stop
+// requestAnimationFrame and throttle setTimeout to once a second or less.
+// A worker's timers keep running, so it ticks the engine at ~60 fps instead.
+(function () {
+	let worker = null;
+	const waiting = [];
+	function getWorker() {
+		if (worker) return worker;
+		const src = "onmessage=()=>setTimeout(()=>postMessage(0),16);";
+		worker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+		worker.onmessage = () => { const cb = waiting.shift(); if (cb) cb(); };
+		return worker;
+	}
+	window.__jbTick = function (cb) {
+		if (!document.hidden) return setTimeout(cb, 250);
+		try { waiting.push(cb); getWorker().postMessage(0); } catch (e) { return setTimeout(cb, 250); }
+		return undefined;
+	};
+})();
 // main.js -- boot sequence: mount content.zip into the in-memory fs (lazily
 // via its central directory when the host supports Range requests, else in
 // full), prefetch the boot-critical prefixes, chdir, then instantiate and
@@ -62,12 +81,20 @@ window.__ikemenBootLog = [];
 				// storyboards, when the content ships them). chars/,
 				// stages/ and sound/ stay lazy.
 				setStatus("Downloading core data…");
+				// JBattle: plus the per-character files the engine would otherwise
+				// fetch one by one at startup (tools/bootfiles.py).
+				let extra = [];
+				try { extra = await (await fetch("bootfiles.json", { cache: "no-cache" })).json(); } catch (e) { /* optional */ }
+				// (fetched alongside engine startup, not before it)
+				if (extra.length) prefetchLazy("/ikemen", extra).catch(() => {});
 				await prefetchLazy("/ikemen", ["data/", "font/", "external/", "video/"], (done, total) => {
 					if (total > 0) {
 						setProgress(done / total);
 						setStatus("Downloading core data… " + fmtMB(done) + " / " + fmtMB(total));
 					}
 				});
+				// select-screen portraits: fetched in parallel in the background
+				if (globalThis.prefetchSprites) globalThis.prefetchSprites("/ikemen/chars", [9000]).catch(() => {});
 				const st = globalThis.__fsLazyStats;
 				console.log("fs: boot prefetch done, " + st.hydrated + "/" + st.files + " files hydrated (" + fmtMB(st.hydratedBytes) + " of " + fmtMB(st.bytes) + ")");
 			} else {
@@ -75,6 +102,22 @@ window.__ikemenBootLog = [];
 			}
 		}
 		setProgress(1);
+
+		// JBattle: small files shipped next to the page replace their copies in
+		// the content bundle, so a script fix doesn't mean re-uploading it all.
+		for (const rel of ["external/script/main.lua"]) {
+			try {
+				const r = await fetch("override/" + rel + "?v=" + (window.JB_BUILD || ""), { cache: "no-cache" });
+				if (!r.ok) continue;
+				const buf = new Uint8Array(await r.arrayBuffer());
+				const fs = globalThis.fs, c = fs.constants;
+				await new Promise((res, rej) => fs.open("/ikemen/" + rel, c.O_WRONLY | c.O_CREAT | c.O_TRUNC, 0o644, (e, fd) => {
+					if (e) return rej(e);
+					fs.write(fd, buf, 0, buf.length, null, (e2) => fs.close(fd, () => (e2 ? rej(e2) : res())));
+				}));
+				console.log("fs: override " + rel + " (" + buf.length + " bytes)");
+			} catch (e) { console.warn("override " + rel + " failed", e); }
+		}
 
 		// User-supplied game overlay (loader.js): mounts a zip stored in
 		// IndexedDB over /ikemen. Catches its own errors; never blocks boot.

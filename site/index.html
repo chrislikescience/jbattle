@@ -114,6 +114,7 @@
 		<h1 class="title">JBATTLE</h1>
 		<div class="sub">JOJO'S BIZARRE ADVENTURE M.U.G.E.N &middot; ONLINE</div>
 		<div class="hint" id="prep">PREPARING THE GAME<span class="dots"></span></div>
+		<div class="hint" id="srv" style="font-size:12px">ONLINE SERVER STARTING&hellip;</div>
 		<div class="menu" id="menu">
 			<div class="group">PRIVATE ROOMS</div>
 			<button class="item" data-act="create"><span class="arrow">&raquo;</span>CREATE AN ONLINE ROOM</button>
@@ -149,7 +150,7 @@
 			<div class="boxes" id="boxes"></div>
 			<div class="hint">TYPE THE CODE, OR PASTE THE LINK (CTRL+V).</div>
 		</div>
-		<div class="hint" id="join-msg">ENTER THE 6 CHARACTERS YOUR FRIEND SENT YOU.</div>
+		<div class="hint" id="join-msg">ENTER THE 6 CHARACTERS YOUR FRIEND SENT YOU. A CODE NOBODY IS USING CREATES THE ROOM.</div>
 	</div>
 
 	<!-- connecting (guest) -->
@@ -270,9 +271,12 @@ async function wakeRelay() {
 		} catch (e) { await new Promise((r) => setTimeout(r, 2000)); }
 	}
 	clearInterval(tick); $("wake-bar").style.width = "100%";
-	if (!relayUp) { $("wake-msg").textContent = "SERVER UNREACHABLE"; $("wake-hint").textContent = "Online rooms are unavailable right now. Training still works."; }
-	setTimeout(afterWake, 300);
+	$("srv").textContent = relayUp ? "ONLINE SERVER READY" : "ONLINE SERVER UNREACHABLE";
+	relayDone(relayUp);
 }
+// Online actions wait for this; everything else starts right away.
+let relayDone;
+const relayReady = new Promise((r) => (relayDone = r));
 function afterWake() {
 	const q = new URLSearchParams(location.search);
 	const r = (q.get("room") || q.get("salon") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -311,15 +315,18 @@ function mirrorStatus() {
 	const st = $("status");
 	const upd = () => {
 		const t = st.textContent;
-		$("room-load").textContent = t; $("conn-load").textContent = t;
+		if (!window.__jbStarted) { $("room-load").textContent = t; $("conn-load").textContent = t; }
 		if (!window.__jbReady && t) $("prep").textContent = t.toUpperCase();
 	};
 	new MutationObserver(upd).observe(st, { childList: true, characterData: true, subtree: true });
 }
-window.addEventListener("load", () => { mirrorStatus(); window.ikemenBoot(); });
+// The engine starts as soon as the page opens, in a waiting mode that
+// preloads the roster; picking a mode just tells it what to do (JB_MODE).
+window.IKEMEN_ARGS = ["-jbmode", "wait"];
+window.addEventListener("load", () => { mirrorStatus(); chooseMode(); window.ikemenBoot(); });
 
 function bootEngine(args, extra) {
-	window.IKEMEN_ARGS = args;
+
 	window.JBATTLE = Object.assign({ relay: (LOCAL ? "ws://" : "wss://") + RELAY_HOST + "/relay" }, extra || {});
 	window.JBATTLE.onConnected = () => { $("jb").classList.add("hidden"); $("footer").classList.add("hidden"); };
 	window.JBATTLE.onExit = () => { location.href = location.pathname; };
@@ -329,12 +336,12 @@ function bootEngine(args, extra) {
 	if (extra && extra.role) setInterval(() => fetch(relayHttp + "/healthz?k=" + Date.now(), { mode: "no-cors", cache: "no-store" }).catch(() => {}), 4 * 60 * 1000);
 	// hide the credit line once the game is showing
 	const cr = $("credit"); if (cr) cr.style.display = "none";
-	$("room-load").textContent = $("conn-load").textContent = window.__jbReady ? "STARTING THE GAME…" : $("status").textContent;
-	chooseMode();
+	window.JB_MODE = args[1];
+	window.__jbStarted = true;
+	$("room-load").textContent = $("conn-load").textContent = "";
 }
 
 function createRoom() {
-	if (!relayUp) { toast("SERVER IS OFFLINE"); return; }
 	mode = "host";
 	const c = newCode();
 	$("room-code").innerHTML = fmtCode(c);
@@ -342,7 +349,19 @@ function createRoom() {
 	$("roomtag").textContent = "ROOM " + c; $("roomtag").classList.remove("hidden");
 	show("s-room");
 	history.replaceState(null, "", location.pathname);
-	bootEngine(["-jbmode", "host"], { role: "host", room: c });
+	whenRelay("room-load", () => {
+		fetch(relayHttp + "/claim?room=" + c, { cache: "no-store" }).catch(() => {});
+		bootEngine(["-jbmode", "host"], { role: "host", room: c });
+	});
+}
+// Run fn once the online server answers; show progress in el meanwhile.
+function whenRelay(el, fn) {
+	if (relayUp) { fn(); return; }
+	$(el).textContent = "STARTING THE ONLINE SERVER (UP TO A MINUTE THE FIRST TIME)…";
+	relayReady.then((ok) => {
+		if (!ok) { $(el).textContent = "THE ONLINE SERVER IS UNREACHABLE RIGHT NOW. TRAINING AND VERSUS STILL WORK."; return; }
+		fn();
+	});
 }
 
 let joinBuf = "";
@@ -353,7 +372,7 @@ function renderBoxes() {
 		const d = document.createElement("div"); d.className = "box" + (i === joinBuf.length ? " cur" : ""); d.textContent = joinBuf[i] || ""; b.appendChild(d);
 	}
 }
-function openJoin() { joinBuf = ""; renderBoxes(); $("join-msg").textContent = "ENTER THE 6 CHARACTERS YOUR FRIEND SENT YOU."; show("s-join"); }
+function openJoin() { joinBuf = ""; renderBoxes(); $("join-msg").textContent = "ENTER THE 6 CHARACTERS YOUR FRIEND SENT YOU. A CODE NOBODY IS USING CREATES THE ROOM."; show("s-join"); }
 function takeText(t) {
 	t = String(t || "").trim();
 	const m = /[?&](?:room|salon)=([A-Za-z0-9]{6})/i.exec(t);
@@ -363,14 +382,30 @@ function takeText(t) {
 	joinBuf = (joinBuf + s).slice(0, 6); renderBoxes();
 }
 function joinRoom(c) {
-	if (!relayUp) { toast("SERVER IS OFFLINE"); show("s-menu"); return; }
 	mode = "guest";
 	$("conn-code").textContent = c;
 	$("conn-msg").innerHTML = 'LOADING THE GAME<span class="dots"></span>';
 	$("roomtag").textContent = "ROOM " + c; $("roomtag").classList.remove("hidden");
 	show("s-connect");
 	history.replaceState(null, "", location.pathname + "?room=" + c);
-	bootEngine(["-jbmode", "guest"], { role: "guest", room: c, onPeer: () => { $("conn-msg").innerHTML = 'OPPONENT FOUND! SYNCING<span class="dots"></span>'; } });
+	whenRelay("conn-load", async () => {
+		// First one to enter a code creates the room; the second joins it.
+		let seat = "guest";
+		for (let i = 0; i < 3; i++) {
+			try { seat = (await (await fetch(relayHttp + "/claim?room=" + c, { cache: "no-store" })).text()).trim(); break; }
+			catch (e) { await new Promise((r) => setTimeout(r, 1500)); }
+		}
+		if (seat === "full") { $("conn-msg").textContent = "THAT ROOM ALREADY HAS TWO PLAYERS."; $("conn-load").textContent = "ESC : BACK"; return; }
+		if (seat === "host") {
+			mode = "host";
+			$("room-code").innerHTML = fmtCode(c);
+			$("room-link").textContent = inviteLink(c);
+			show("s-room");
+			bootEngine(["-jbmode", "host"], { role: "host", room: c });
+			return;
+		}
+		bootEngine(["-jbmode", "guest"], { role: "guest", room: c, onPeer: () => { $("conn-msg").innerHTML = 'OPPONENT FOUND! SYNCING<span class="dots"></span>'; } });
+	});
 }
 function startTraining() {
 	mode = "training";
@@ -455,8 +490,8 @@ window.addEventListener("paste", (e) => {
 	takeText((e.clipboardData || window.clipboardData).getData("text")); e.preventDefault(); e.stopImmediatePropagation();
 }, true);
 
-show("s-wake");
 wakeRelay();
+afterWake();
 </script>
 <script src="wasm_exec.js"></script>
 <script src="parts.js"></script>
