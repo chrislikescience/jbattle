@@ -11,8 +11,12 @@
 		worker.onmessage = () => { const cb = waiting.shift(); if (cb) cb(); };
 		return worker;
 	}
+	// Browsers also stop animation frames for windows that are covered or
+	// off-screen without reporting the page as hidden, so watch for that too.
+	let lastRaf = performance.now();
+	(function watch() { requestAnimationFrame(() => { lastRaf = performance.now(); watch(); }); })();
 	window.__jbTick = function (cb) {
-		if (!document.hidden) return setTimeout(cb, 250);
+		if (!document.hidden && performance.now() - lastRaf < 120) return setTimeout(cb, 250);
 		try { waiting.push(cb); getWorker().postMessage(0); } catch (e) { return setTimeout(cb, 250); }
 		return undefined;
 	};
