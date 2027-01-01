@@ -3126,7 +3126,7 @@ function main.f_connect(server, str)
 		bgDraw(motif[main.background].BGDef, 1)
 		refresh()
 	end
-	replayRecord('save/replays/' .. os.date("%Y-%m-%d_%Hh%Mm%Ss") .. '.replay')
+	-- JBattle: no replay file (it cost several slow browser file writes per frame)
 	return true
 end
 
