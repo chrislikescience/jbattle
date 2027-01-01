@@ -98,7 +98,6 @@ window.__ikemenBootLog = [];
 					}
 				});
 				// select-screen portraits: fetched in parallel in the background
-				if (globalThis.prefetchSprites) globalThis.prefetchSprites("/ikemen/chars", [9000]).catch(() => {});
 				const st = globalThis.__fsLazyStats;
 				console.log("fs: boot prefetch done, " + st.hydrated + "/" + st.files + " files hydrated (" + fmtMB(st.hydratedBytes) + " of " + fmtMB(st.bytes) + ")");
 			} else {
