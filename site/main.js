@@ -14,7 +14,17 @@
 	// Browsers also stop animation frames for windows that are covered or
 	// off-screen without reporting the page as hidden, so watch for that too.
 	let lastRaf = performance.now();
-	(function watch() { requestAnimationFrame(() => { lastRaf = performance.now(); watch(); }); })();
+	// __jbRefresh: the screen's refresh interval in ms (0 until known), which the
+	// engine uses to draw in step with the screen instead of its own timer.
+	window.__jbRefresh = 0;
+	const gaps = []; let prevTs = 0;
+	(function watch() { requestAnimationFrame((ts) => {
+		lastRaf = performance.now();
+		const g = ts - prevTs; prevTs = ts;
+		if (g > 2 && g < 120) gaps.push(g);
+		if (gaps.length >= 40) { gaps.sort((a, b) => a - b); window.__jbRefresh = gaps[14]; gaps.length = 0; }
+		watch();
+	}); })();
 	window.__jbTick = function (cb) {
 		if (!document.hidden && performance.now() - lastRaf < 120) return setTimeout(cb, 250);
 		try { waiting.push(cb); getWorker().postMessage(0); } catch (e) { return setTimeout(cb, 250); }
